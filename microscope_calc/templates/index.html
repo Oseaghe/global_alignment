@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Microscope Calculator</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🔬 Microscope Specimen Calculator</h1>
+            <p>Calculate real specimen size from microscope measurements</p>
+        </header>
+
+        <div class="nav-tabs">
+            <button class="tab-btn active" onclick="switchTab('calc', this)">Calculate</button>
+            <button class="tab-btn" onclick="switchTab('history', this)">History</button>
+            <button class="tab-btn" onclick="switchTab('info', this)">Info</button>
+        </div>
+
+        <div class="user-box">
+            <input type="text" id="username" placeholder="Enter username" />
+            <button onclick="setUser()">Set Username</button>
+            <span id="userStatus">Not logged in</span>
+        </div>
+
+        <!-- Calculate Tab -->
+        <div id="calc" class="tab-content active">
+            <h2>Perform Calculation</h2>
+            
+            <div class="form-group">
+                <label>Upload Image:</label>
+                <input type="file" id="imageUpload" accept="image/*" />
+                <div id="imagePreview" class="image-preview"></div>
+            </div>
+
+            <div class="form-group">
+                <label>Measured Size (mm):</label>
+                <input type="number" id="measuredSize" placeholder="e.g. 0.01" step="0.0001" />
+            </div>
+
+            <div class="form-group">
+                <label>Microscope Type:</label>
+                <select id="microscope">
+                    <option value="">-- Select --</option>
+                    {% for name in microscope_types %}
+                        <option value="{{ name }}">{{ name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Output Unit:</label>
+                <select id="unit">
+                    <option value="">-- Select --</option>
+                    {% for u in units %}
+                        <option value="{{ u }}">{{ u }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <button class="btn-calc" onclick="calculate()">Calculate</button>
+
+            <div id="results" class="results hidden">
+                <h3>Results</h3>
+                <div id="resultsText"></div>
+            </div>
+        </div>
+
+        <!-- History Tab -->
+        <div id="history" class="tab-content">
+            <h2>Calculation History</h2>
+            
+            <div class="history-buttons">
+                <button onclick="viewMyCalcs()">My Calculations</button>
+                <button onclick="viewAllCalcs()">All Calculations</button>
+                <button class="btn-delete" onclick="clearAll()">Clear All</button>
+            </div>
+
+            <div id="historyList" class="history-list">
+                <p>Select option above</p>
+            </div>
+        </div>
+
+        <!-- Info Tab -->
+        <div id="info" class="tab-content">
+            <h2>Information</h2>
+            
+            <h3>Microscope Types</h3>
+            <table class="info-table">
+                <tr><th>Type</th><th>Magnification</th></tr>
+                {% for name, mag in microscope_types_dict.items() %}
+                    <tr><td>{{ name }}</td><td>{{ mag }}x</td></tr>
+                {% endfor %}
+            </table>
+
+            <h3>Units</h3>
+            <p>nm (nanometer) • µm (micrometer) • mm (millimeter) • cm (centimeter) • m (meter)</p>
+
+            <h3>Formula</h3>
+            <p><strong>Real Size = Measured Size ÷ Magnification Factor</strong></p>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

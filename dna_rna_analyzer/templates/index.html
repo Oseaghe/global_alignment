@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DNA/RNA Sequence Analyzer</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🧬 DNA/RNA Sequence Analyzer</h1>
+            <p>Trace DNA/RNA sequences through transcription, translation, and protein discovery</p>
+        </header>
+
+        <div class="main">
+            <!-- Input Section -->
+            <section class="input-section">
+                <h2>Step 1: Enter Sequence</h2>
+                
+                <div class="input-methods">
+                    <div class="method">
+                        <label for="sequenceInput">Paste Sequence:</label>
+                        <textarea id="sequenceInput" placeholder="Paste DNA or RNA sequence (e.g., ATGCGATAG...)"></textarea>
+                    </div>
+
+                    <div class="method">
+                        <label for="fileUpload">Upload File:</label>
+                        <input type="file" id="fileUpload" accept=".txt,.fasta,.fa" />
+                    </div>
+
+                    <div class="method drop-zone" id="dropZone">
+                        <p>Or drag & drop file here</p>
+                    </div>
+                </div>
+
+                <button class="btn-primary" onclick="analyzeSequence()">Analyze Sequence</button>
+                <div id="analysisError" class="error hidden"></div>
+            </section>
+
+            <!-- Results Section -->
+            <section id="resultsSection" class="results-section hidden">
+                
+                <!-- Detection -->
+                <div class="result-block">
+                    <h3>Step 1: Sequence Type Detection</h3>
+                    <div class="info-box">
+                        <p><strong id="detectionResult"></strong></p>
+                        <p id="detectionExplanation" class="explanation"></p>
+                    </div>
+                </div>
+
+                <!-- Strand Type (DNA only) -->
+                <div id="strandSection" class="result-block hidden">
+                    <h3>Step 2: Select DNA Strand Type</h3>
+                    <div class="info-box">
+                        <label>
+                            <input type="radio" name="strandType" value="coding" checked /> Coding (Sense) Strand
+                        </label>
+                        <label>
+                            <input type="radio" name="strandType" value="template" /> Template (Antisense) Strand
+                        </label>
+                        <button class="btn-secondary" onclick="proceedTranscription()">Proceed to Transcription</button>
+                    </div>
+                </div>
+
+                <!-- Transcription -->
+                <div id="transcriptionBlock" class="result-block hidden">
+                    <h3>Step 2/3: Transcription</h3>
+                    <div class="info-box">
+                        <p><strong>DNA:</strong> <code id="dnaSeq"></code></p>
+                        <p><strong>mRNA:</strong> <code id="mrnaSeq"></code></p>
+                        <p id="transcriptionExplanation" class="explanation"></p>
+                    </div>
+                </div>
+
+                <!-- Translation -->
+                <div id="translationBlock" class="result-block hidden">
+                    <h3>Step 3/4: Translation (Codons to Amino Acids)</h3>
+                    <div class="info-box">
+                        <div id="codonTable" class="codon-table"></div>
+                        <p id="translationExplanation" class="explanation"></p>
+                    </div>
+                </div>
+
+                <!-- Amino Acids -->
+                <div id="aminoBlock" class="result-block hidden">
+                    <h3>Step 4/5: Amino Acid Chain (Polypeptide)</h3>
+                    <div class="info-box">
+                        <div id="aminoChain" class="amino-chain"></div>
+                        <table id="aminoTable" class="amino-table"></table>
+                        <p id="aminoExplanation" class="explanation"></p>
+                    </div>
+                </div>
+
+                <!-- Protein & Database -->
+                <div id="proteinBlock" class="result-block hidden">
+                    <h3>Step 5: Protein & Database Search</h3>
+                    <div class="info-box">
+                        <p><strong>Protein Sequence:</strong> <code id="proteinSeq"></code></p>
+                        <p id="proteinExplanation" class="explanation"></p>
+                        
+                        <h4>Similar Proteins Found:</h4>
+                        <div id="databaseResults" class="database-results"></div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

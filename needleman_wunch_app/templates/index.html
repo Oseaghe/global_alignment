@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Needleman–Wunsch Sequence Aligner</title>
+  <style>
+    /* ═══════════════════════════════════════════════════════════════════
+       BASE / RESET
+    ═══════════════════════════════════════════════════════════════════ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #0f172a;
+      --surface:     #1e293b;
+      --surface2:    #273549;
+      --border:      #334155;
+      --text:        #e2e8f0;
+      --text-muted:  #94a3b8;
+      --accent:      #3b82f6;
+      --accent-dark: #1d4ed8;
+      --match-bg:    #14532d;
+      --match-text:  #86efac;
+      --mm-bg:       #7c2d12;
+      --mm-text:     #fdba74;
+      --gap-bg:      #1e3a5f;
+      --gap-text:    #93c5fd;
+      --path-bg:     #2563eb;
+      --path-text:   #ffffff;
+      --origin-bg:   #334155;
+      --win-bg:      #166534;
+      --win-text:    #bbf7d0;
+      --cell-size:   58px;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       HEADER
+    ═══════════════════════════════════════════════════════════════════ */
+    header {
+      background: linear-gradient(135deg, #1e3a8a 0%, #1e293b 100%);
+      padding: 18px 32px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    header .logo {
+      font-size: 28px;
+    }
+    header h1 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      letter-spacing: .03em;
+    }
+    header p {
+      font-size: .8rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       LAYOUT
+    ═══════════════════════════════════════════════════════════════════ */
+    .page {
+      display: flex;
+      height: calc(100vh - 73px);
+    }
+
+    /* ── Left sidebar ─────────────────────────────────────────────────── */
+    .sidebar {
+      width: 280px;
+      min-width: 260px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 20px 16px;
+      gap: 20px;
+    }
+
+    /* ── Main canvas ──────────────────────────────────────────────────── */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .matrix-area {
+      flex: 1;
+      overflow: auto;
+      padding: 24px;
+    }
+
+    .results-bar {
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding: 16px 24px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       FORM ELEMENTS
+    ═══════════════════════════════════════════════════════════════════ */
+    .panel-title {
+      font-size: .7rem;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    label {
+      display: block;
+      font-size: .78rem;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    input[type="text"],
+    input[type="number"] {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 8px 10px;
+      font-size: .9rem;
+      outline: none;
+      transition: border-color .2s;
+    }
+    input:focus {
+      border-color: var(--accent);
+    }
+
+    .score-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .score-group label { font-size: .72rem; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 18px;
+      border-radius: 7px;
+      font-size: .85rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: opacity .15s, transform .1s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      width: 100%;
+      margin-top: 14px;
+      padding: 11px;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-dark); }
+
+    .btn-secondary {
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover:not(:disabled) { background: #2d3f56; }
+
+    .btn-example {
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px dashed var(--border);
+      font-size: .75rem;
+      width: 100%;
+      margin-top: 6px;
+    }
+    .btn-example:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       ANIMATION CONTROLS
+    ═══════════════════════════════════════════════════════════════════ */
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .speed-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: .75rem;
+      color: var(--text-muted);
+    }
+    .speed-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+    }
+
+    .step-info {
+      font-size: .75rem;
+      color: var(--text-muted);
+      text-align: center;
+      min-height: 18px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       LEGEND
+    ═══════════════════════════════════════════════════════════════════ */
+    .legend {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: .75rem;
+      color: var(--text-muted);
+    }
+    .legend-swatch {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      font-weight: bold;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       MATRIX TABLE
+    ═══════════════════════════════════════════════════════════════════ */
+    .dp-matrix {
+      border-collapse: collapse;
+      font-family: 'Courier New', monospace;
+    }
+
+    /* Sequence header row / col */
+    .seq-header {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--accent);
+      text-align: center;
+      padding: 6px 8px;
+      min-width: var(--cell-size);
+    }
+    .seq-header.seq2-label {
+      color: #f59e0b;
+    }
+
+    /* Every data cell */
+    .matrix-cell {
+      position: relative;
+      width:  var(--cell-size);
+      height: var(--cell-size);
+      min-width: var(--cell-size);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: filter .12s;
+      user-select: none;
+    }
+    .matrix-cell:hover {
+      filter: brightness(1.25);
+      z-index: 10;
+    }
+
+    /* Cell inner layout */
+    .cell-inner {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .cell-value {
+      font-size: .85rem;
+      font-weight: 700;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* Arrow spans – positioned absolutely within the cell */
+    .cell-arrows {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .cell-arrow {
+      position: absolute;
+      font-size: 11px;
+      line-height: 1;
+      font-style: normal;
+    }
+    .ca-diag { top: 4px; left: 4px; }
+    .ca-up   { top: 4px; left: 50%; transform: translateX(-50%); }
+    .ca-left { top: 50%; left: 4px; transform: translateY(-50%); }
+
+    /* ── Cell colour themes ──────────────────────────────────────────── */
+    .cell--origin { background: var(--origin-bg); }
+
+    .cell--init   { background: #1a2535; }
+
+    .cell--match  { background: var(--match-bg); color: var(--match-text); }
+    .cell--match  .cell-arrow { color: var(--match-text); opacity: .7; }
+
+    .cell--mismatch { background: var(--mm-bg); color: var(--mm-text); }
+    .cell--mismatch .cell-arrow { color: var(--mm-text); opacity: .7; }
+
+    .cell--plain  { background: var(--surface2); color: var(--text); }
+    .cell--plain  .cell-arrow { color: var(--text-muted); }
+
+    /* Traceback path override */
+    .cell--on-path {
+      background: var(--path-bg) !important;
+      color: var(--path-text) !important;
+      box-shadow: inset 0 0 0 2px rgba(255,255,255,.3);
+    }
+    .cell--on-path .cell-arrow { color: rgba(255,255,255,.9) !important; }
+
+    /* "Current step" highlight during animation */
+    .cell--active-step {
+      background: #f59e0b !important;
+      color: #000 !important;
+      box-shadow: 0 0 0 3px #fcd34d, inset 0 0 0 2px rgba(0,0,0,.15);
+      z-index: 20;
+    }
+    .cell--active-step .cell-arrow { color: #000 !important; }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       TOOLTIP
+    ═══════════════════════════════════════════════════════════════════ */
+    #tooltip {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      background: #0d1829;
+      border: 1px solid #3b82f6;
+      border-radius: 10px;
+      padding: 12px 14px;
+      max-width: 360px;
+      min-width: 260px;
+      box-shadow: 0 8px 32px rgba(0,0,0,.7);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: .78rem;
+      transition: opacity .1s;
+    }
+    #tooltip.hidden { opacity: 0; pointer-events: none; }
+
+    .tt-header {
+      font-size: .85rem;
+      font-weight: 700;
+      color: #93c5fd;
+      margin-bottom: 8px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid #1e3a5f;
+    }
+    .tt-subtitle {
+      font-size: .72rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .tt-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0;
+    }
+    .tt-table th {
+      font-size: .68rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-align: left;
+      padding: 3px 5px;
+      border-bottom: 1px solid var(--border);
+    }
+    .tt-table td {
+      padding: 5px 5px;
+      font-size: .76rem;
+      border-bottom: 1px solid #1a2a3a;
+      color: var(--text);
+      vertical-align: middle;
+    }
+    .tt-table tr.tt-winner {
+      background: var(--win-bg);
+      color: var(--win-text);
+    }
+    .tt-table tr.tt-winner td { color: var(--win-text); }
+
+    .tt-dir-symbol {
+      font-size: 1rem;
+      font-weight: bold;
+    }
+
+    .tt-tag {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: .65rem;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .tt-tag-match    { background: var(--match-bg);  color: var(--match-text); }
+    .tt-tag-mismatch { background: var(--mm-bg);     color: var(--mm-text); }
+    .tt-tag-gap      { background: var(--gap-bg);    color: var(--gap-text); }
+    .tt-tag-win      { background: var(--win-bg);    color: var(--win-text); }
+
+    .tt-formula {
+      font-size: .72rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+    .tt-result {
+      font-size: .85rem;
+      font-weight: 700;
+      color: #fbbf24;
+      margin-top: 4px;
+    }
+    .tt-checkmark { color: #4ade80; font-size: .9rem; }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       ALIGNMENT RESULTS
+    ═══════════════════════════════════════════════════════════════════ */
+    .results-title {
+      font-size: .75rem;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    .alignment-display {
+      font-family: 'Courier New', monospace;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      margin-bottom: 12px;
+    }
+    .alignment-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .alignment-label {
+      font-size: .72rem;
+      color: var(--text-muted);
+      width: 50px;
+      flex-shrink: 0;
+      text-align: right;
+    }
+    .alignment-chars {
+      display: flex;
+      gap: 0;
+    }
+    .align-char {
+      width: 18px;
+      text-align: center;
+      font-size: .85rem;
+      font-weight: 600;
+      padding: 2px 0;
+      border-radius: 3px;
+    }
+    .align-char.char-match    { color: var(--match-text); }
+    .align-char.char-mismatch { color: var(--mm-text); }
+    .align-char.char-gap      { color: var(--gap-text); }
+    .align-char.char-pipe     { color: #6ee7b7; font-weight: 400; }
+    .align-char.char-dot      { color: var(--mm-text); }
+    .align-char.char-space    { color: transparent; }
+
+    .stats-row {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .stat-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: .75rem;
+      font-weight: 600;
+    }
+    .stat-score   { background: #1d4ed8; color: #bfdbfe; }
+    .stat-match   { background: var(--match-bg); color: var(--match-text); }
+    .stat-mm      { background: var(--mm-bg);    color: var(--mm-text); }
+    .stat-gap     { background: var(--gap-bg);   color: var(--gap-text); }
+    .stat-len     { background: var(--origin-bg); color: var(--text); }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       ERROR / EMPTY STATES
+    ═══════════════════════════════════════════════════════════════════ */
+    .error-msg {
+      background: #450a0a;
+      border: 1px solid #b91c1c;
+      border-radius: 7px;
+      padding: 10px 14px;
+      color: #fca5a5;
+      font-size: .82rem;
+      margin-top: 10px;
+    }
+    .hidden { display: none !important; }
+
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      gap: 12px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+    .empty-state .big-icon { font-size: 56px; opacity: .3; }
+    .empty-state p { font-size: .85rem; max-width: 300px; line-height: 1.5; }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       SECTION LABELS
+    ═══════════════════════════════════════════════════════════════════ */
+    .section-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: .75rem;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+    .section-label::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       RESPONSIVE SCROLLABLE MATRIX WRAPPER
+    ═══════════════════════════════════════════════════════════════════ */
+    #matrix-scroll {
+      overflow: auto;
+      padding-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── HEADER ─────────────────────────────────────────────────────────── -->
+<header>
+  <span class="logo">🧬</span>
+  <div>
+    <h1>Needleman–Wunsch Global Sequence Aligner</h1>
+    <p>Interactive dynamic-programming matrix with full step-by-step traceback</p>
+  </div>
+</header>
+
+<!-- ── PAGE ───────────────────────────────────────────────────────────── -->
+<div class="page">
+
+  <!-- ── LEFT SIDEBAR ───────────────────────────────────────────────── -->
+  <aside class="sidebar">
+
+    <!-- Input -->
+    <div>
+      <div class="panel-title">Sequences</div>
+      <label>Sequence 1 (horizontal →)</label>
+      <input type="text" id="seq1" placeholder="e.g. GAATCTGC" maxlength="20" spellcheck="false" />
+      <label style="margin-top:10px">Sequence 2 (vertical ↓)</label>
+      <input type="text" id="seq2" placeholder="e.g. CAATTGA"  maxlength="20" spellcheck="false" />
+
+      <div class="panel-title" style="margin-top:16px"> Scoring</div>
+      <div class="score-row">
+        <div class="score-group">
+          <label>Match</label>
+          <input type="number" id="match"    value="8"  step="1" />
+        </div>
+        <div class="score-group">
+          <label>Mismatch</label>
+          <input type="number" id="mismatch" value="-5" step="1" />
+        </div>
+        <div class="score-group">
+          <label>Gap</label>
+          <input type="number" id="gap"      value="-3" step="1" />
+        </div>
+      </div>
+
+      <button class="btn btn-primary" onclick="runAlign()">Align Sequences</button>
+      <button class="btn btn-example" onclick="loadExample()">Load textbook example</button>
+
+      <div id="error-msg" class="error-msg hidden"></div>
+    </div>
+
+    <!-- Animation controls -->
+    <div class="controls">
+      <div class="panel-title">Traceback Animation</div>
+      <button class="btn btn-secondary" id="btn-animate" onclick="startAnimation()" disabled>
+        Animate Traceback
+      </button>
+      <button class="btn btn-secondary" id="btn-reset-anim" onclick="resetAnimation()" disabled>
+        ↺ Reset Highlight
+      </button>
+      <div class="speed-row">
+        <span>Fast</span>
+        <input type="range" id="speed" min="80" max="900" value="400" />
+        <span>Slow</span>
+      </div>
+      <div class="step-info" id="step-info"></div>
+    </div>
+
+    <!-- Legend -->
+    <div>
+      <div class="panel-title">🗺 Legend</div>
+      <div class="legend">
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:var(--path-bg)">↖</div>
+          <span>Optimal traceback path</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:#f59e0b; color:#000">↖</div>
+          <span>Current animation step</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:var(--match-bg)"></div>
+          <span>Match cell (off-path)</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:var(--mm-bg)"></div>
+          <span>Mismatch cell (off-path)</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:var(--surface2)">↑ ←</div>
+          <span>Arrow: source of this value</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:#134e4a; color:#5eead4; font-size:9px; font-weight:700">✓</div>
+          <span>Winning direction in tooltip</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- How arrows work -->
+    <div>
+      <div class="panel-title"> How to Read</div>
+      <p style="font-size:.73rem; color:var(--text-muted); line-height:1.6">
+        Each cell shows the <strong style="color:var(--text)">optimal score</strong> for aligning up to that position.<br><br>
+        <strong style="color:#60a5fa">↖ Diagonal</strong>: pair the two characters (match or mismatch).<br>
+        <strong style="color:#60a5fa">↑ Up</strong>: insert a gap in Seq 1.<br>
+        <strong style="color:#60a5fa">← Left</strong>: insert a gap in Seq 2.<br><br>
+        Hover any cell to see <em>exactly</em> how its value was computed.<br><br>
+        Press <strong style="color:var(--text)">Animate Traceback</strong> to watch the optimal path being traced from the bottom-right back to the origin.
+      </p>
+    </div>
+
+  </aside>
+
+  <!-- ── MAIN CANVAS ─────────────────────────────────────────────────── -->
+  <div class="main">
+
+    <!-- Matrix -->
+    <div class="matrix-area">
+      <div class="section-label">DP Matrix</div>
+      <div id="matrix-scroll">
+        <div id="matrix-container">
+          <div class="empty-state">
+            <span class="big-icon">🧩</span>
+            <p>Enter two sequences and click <strong>Align Sequences</strong> to build the Needleman–Wunsch matrix.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Results bar -->
+    <div class="results-bar" id="results-bar" style="display:none">
+      <div class="section-label">Optimal Alignment</div>
+      <div id="alignment-display"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── FLOATING TOOLTIP ───────────────────────────────────────────────── -->
+<div id="tooltip" class="hidden"></div>
+
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════════════════════
+let G = null;          // global result from backend
+let animTimer = null;
+let animStep  = 0;
+
+// ═══════════════════════════════════════════════════════════════════════
+//  EXAMPLE
+// ═══════════════════════════════════════════════════════════════════════
+function loadExample() {
+  document.getElementById('seq1').value     = 'GAATCTGC';
+  document.getElementById('seq2').value     = 'CAATTGA';
+  document.getElementById('match').value    = '8';
+  document.getElementById('mismatch').value = '-5';
+  document.getElementById('gap').value      = '-3';
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  RUN ALIGNMENT
+// ═══════════════════════════════════════════════════════════════════════
+async function runAlign() {
+  clearAnimation();
+  hideError();
+
+  const seq1     = document.getElementById('seq1').value.trim();
+  const seq2     = document.getElementById('seq2').value.trim();
+  const match    = document.getElementById('match').value;
+  const mismatch = document.getElementById('mismatch').value;
+  const gap      = document.getElementById('gap').value;
+
+  if (!seq1 || !seq2) { showError('Please enter both sequences.'); return; }
+
+  try {
+    const res  = await fetch('/align', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ seq1, seq2, match, mismatch, gap }),
+    });
+    const data = await res.json();
+    if (data.error) { showError(data.error); return; }
+
+    G = data;
+    G._pathSet = new Set(data.path.map(([i,j]) => `${i},${j}`));
+
+    renderMatrix(data);
+    renderAlignment(data);
+    enableControls(true);
+  } catch (e) {
+    showError('Could not reach the server. Is Flask running on port 5000?');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  RENDER MATRIX
+// ═══════════════════════════════════════════════════════════════════════
+function renderMatrix(d) {
+  const { matrix, arrows, cell_info, seq1, seq2 } = d;
+  const m = seq2.length, n = seq1.length;
+  const container = document.getElementById('matrix-container');
+  container.innerHTML = '';
+
+  const table = document.createElement('table');
+  table.className = 'dp-matrix';
+
+  // ── Header row: blank | blank | seq1 chars ────────────────────────
+  const hdr = document.createElement('tr');
+  addTH(hdr, '', 'seq-header');               // corner (row label col)
+  addTH(hdr, '', 'seq-header');               // col for row index label
+  for (let j = 0; j < n; j++) {
+    const th = document.createElement('th');
+    th.className = 'seq-header';
+    th.textContent = seq1[j];
+    hdr.appendChild(th);
+  }
+  table.appendChild(hdr);
+
+  // ── Data rows ─────────────────────────────────────────────────────
+  for (let i = 0; i <= m; i++) {
+    const tr = document.createElement('tr');
+
+    // Row header: seq2 character (or blank for row 0)
+    const rh = document.createElement('th');
+    rh.className = 'seq-header seq2-label';
+    rh.textContent = i === 0 ? '' : seq2[i - 1];
+    tr.appendChild(rh);
+
+    for (let j = 0; j <= n; j++) {
+      tr.appendChild(buildCell(i, j, d));
+    }
+    table.appendChild(tr);
+  }
+
+  container.appendChild(table);
+}
+
+function addTH(parent, text, cls) {
+  const th = document.createElement('th');
+  th.className = cls;
+  th.textContent = text;
+  parent.appendChild(th);
+}
+
+// ── Build a single TD ────────────────────────────────────────────────
+function buildCell(i, j, d) {
+  const { matrix, arrows: arrowData, cell_info } = d;
+  const info      = cell_info[i][j];
+  const cellArrows= arrowData[i][j];
+  const isOnPath  = d._pathSet.has(`${i},${j}`);
+
+  const td = document.createElement('td');
+  td.className  = 'matrix-cell';
+  td.dataset.i  = i;
+  td.dataset.j  = j;
+  td.id         = `cell-${i}-${j}`;
+
+  // Colour class
+  if (i === 0 && j === 0) {
+    td.classList.add('cell--origin');
+  } else if (i === 0 || j === 0) {
+    td.classList.add('cell--init');
+  } else if (info.is_match) {
+    td.classList.add('cell--match');
+  } else {
+    td.classList.add('cell--mismatch');
+  }
+  if (isOnPath) td.classList.add('cell--on-path');
+
+  // Inner wrapper
+  const inner = document.createElement('div');
+  inner.className = 'cell-inner';
+
+  // Arrows container
+  const arrowsDiv = document.createElement('div');
+  arrowsDiv.className = 'cell-arrows';
+
+  const arrowMeta = {
+    diag: { char: '↖', cls: 'ca-diag' },
+    up:   { char: '↑', cls: 'ca-up'   },
+    left: { char: '←', cls: 'ca-left' },
+  };
+  cellArrows.forEach(dir => {
+    const span = document.createElement('span');
+    span.className   = `cell-arrow ${arrowMeta[dir].cls}`;
+    span.textContent = arrowMeta[dir].char;
+    arrowsDiv.appendChild(span);
+  });
+
+  // Value
+  const valDiv = document.createElement('div');
+  valDiv.className  = 'cell-value';
+  valDiv.textContent = matrix[i][j];
+
+  inner.appendChild(arrowsDiv);
+  inner.appendChild(valDiv);
+  td.appendChild(inner);
+
+  // Hover tooltip
+  td.addEventListener('mouseenter', e => showTooltip(e, i, j, d));
+  td.addEventListener('mouseleave', hideTooltip);
+
+  return td;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  TOOLTIP
+// ═══════════════════════════════════════════════════════════════════════
+function showTooltip(event, i, j, d) {
+  const { matrix, cell_info, params } = d;
+  const info = cell_info[i][j];
+  const tip  = document.getElementById('tooltip');
+
+  let html = '';
+
+  if (info.type === 'origin') {
+    html = `
+      <div class="tt-header">Origin Cell [0, 0]</div>
+      <div style="color:var(--text-muted);font-size:.78rem">
+        The alignment starts here.<br>Score = <strong style="color:#fbbf24">0</strong>
+      </div>`;
+  }
+
+  else if (info.type === 'init') {
+    const fromLabel = info.axis === 'row'
+      ? `← cell [${i}, ${j-1}] = ${info.from_val}`
+      : `↑ cell [${i-1}, ${j}] = ${info.from_val}`;
+    const dirLabel = info.axis === 'row'
+      ? 'First row — gap in Seq 2 for every character of Seq 1'
+      : 'First column — gap in Seq 1 for every character of Seq 2';
+    html = `
+      <div class="tt-header">Init Cell [${i}, ${j}]</div>
+      <div class="tt-subtitle">${dirLabel}</div>
+      <div style="margin-top:10px;font-size:.8rem;color:var(--text)">
+        <span style="color:var(--text-muted)">${fromLabel}</span>
+        &nbsp;+ gap (${info.gap < 0 ? '' : '+'}${info.gap})
+        &nbsp;=&nbsp;<strong style="color:#fbbf24">${info.result}</strong>
+      </div>`;
+  }
+
+  else if (info.type === 'fill') {
+    const { seq1_char, seq2_char, is_match, candidates } = info;
+    const matchTag = is_match
+      ? `<span class="tt-tag tt-tag-match">MATCH +${params.match}</span>`
+      : `<span class="tt-tag tt-tag-mismatch">MISMATCH ${params.mismatch}</span>`;
+
+    const rows = candidates.map(c => {
+      const scoreStr = c.score >= 0 ? `+${c.score}` : `${c.score}`;
+      const tagCls   = c.score_tag === 'match' ? 'tt-tag-match'
+                     : c.score_tag === 'gap'   ? 'tt-tag-gap'
+                     :                           'tt-tag-mismatch';
+      const winMark  = c.winner ? `<span class="tt-checkmark"> ✔</span>` : '';
+      const cls      = c.winner ? 'tt-winner' : '';
+      return `
+        <tr class="${cls}">
+          <td><span class="tt-dir-symbol">${c.symbol}</span> ${c.label}</td>
+          <td style="text-align:right">${c.from_val}</td>
+          <td><span class="tt-tag ${tagCls}">${scoreStr}</span></td>
+          <td style="text-align:right; font-weight:700">${c.result}${winMark}</td>
+        </tr>`;
+    }).join('');
+
+    const best = matrix[i][j];
+    const formula = `max(${candidates.map(c=>c.result).join(', ')}) = <strong style="color:#fbbf24">${best}</strong>`;
+
+    html = `
+      <div class="tt-header">
+        Cell [${i}, ${j}] &nbsp;—&nbsp;
+        Seq2[${i-1}] = <span style="color:#f59e0b; font-weight:700">${seq2_char}</span>
+        &nbsp;↔&nbsp;
+        Seq1[${j-1}] = <span style="color:#60a5fa; font-weight:700">${seq1_char}</span>
+        &nbsp; ${matchTag}
+      </div>
+      <table class="tt-table">
+        <thead>
+          <tr>
+            <th>Direction</th>
+            <th style="text-align:right">From</th>
+            <th>Score</th>
+            <th style="text-align:right">Result</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <div class="tt-formula">Formula: ${formula}</div>`;
+  }
+
+  tip.innerHTML = html;
+  positionTooltip(event);
+  tip.classList.remove('hidden');
+}
+
+function hideTooltip() {
+  document.getElementById('tooltip').classList.add('hidden');
+}
+
+function positionTooltip(event) {
+  const tip  = document.getElementById('tooltip');
+  const vw   = window.innerWidth;
+  const vh   = window.innerHeight;
+  const tw   = 360;   // max-width
+  const th   = 220;   // approximate height
+  let   x    = event.clientX + 16;
+  let   y    = event.clientY + 16;
+
+  if (x + tw > vw - 10) x = event.clientX - tw - 10;
+  if (y + th > vh - 10) y = event.clientY - th - 10;
+  if (x < 10) x = 10;
+  if (y < 10) y = 10;
+
+  tip.style.left = `${x}px`;
+  tip.style.top  = `${y}px`;
+}
+
+document.addEventListener('mousemove', e => {
+  const tip = document.getElementById('tooltip');
+  if (!tip.classList.contains('hidden')) positionTooltip(e);
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+//  ALIGNMENT RESULTS
+// ═══════════════════════════════════════════════════════════════════════
+function renderAlignment(d) {
+  const { aligned1, aligned2, match_chars, score, stats } = d;
+  const bar = document.getElementById('results-bar');
+  const div = document.getElementById('alignment-display');
+
+  function makeRow(label, chars, colorFn) {
+    const row = document.createElement('div');
+    row.className = 'alignment-row';
+    const lbl = document.createElement('span');
+    lbl.className   = 'alignment-label';
+    lbl.textContent = label;
+    row.appendChild(lbl);
+    const charDiv = document.createElement('div');
+    charDiv.className = 'alignment-chars';
+    chars.forEach((ch, idx) => {
+      const s = document.createElement('span');
+      s.className   = `align-char ${colorFn(ch, idx)}`;
+      s.textContent = ch;
+      charDiv.appendChild(s);
+    });
+    row.appendChild(charDiv);
+    return row;
+  }
+
+  div.innerHTML = '';
+
+  div.appendChild(makeRow('Seq 1:', aligned1, (c) =>
+    c === '-' ? 'char-gap' : match_chars[aligned1.indexOf(c)] === '|' ? 'char-match' : 'char-mismatch'));
+
+  // Rebuild per-index colouring for seq1 (indexOf is wrong — use index)
+  div.innerHTML = '';
+  div.appendChild(makeRow('Seq 1:', aligned1, (_, idx) => {
+    if (aligned1[idx] === '-') return 'char-gap';
+    return match_chars[idx] === '|' ? 'char-match' : 'char-mismatch';
+  }));
+
+  div.appendChild(makeRow('      ', match_chars, (c) => {
+    if (c === '|') return 'char-pipe';
+    if (c === '.') return 'char-dot';
+    return 'char-space';
+  }));
+
+  div.appendChild(makeRow('Seq 2:', aligned2, (_, idx) => {
+    if (aligned2[idx] === '-') return 'char-gap';
+    return match_chars[idx] === '|' ? 'char-match' : 'char-mismatch';
+  }));
+
+  // Stats
+  const statsRow = document.createElement('div');
+  statsRow.className = 'stats-row';
+  statsRow.style.marginTop = '12px';
+  statsRow.innerHTML = `
+    <span class="stat-badge stat-score">🏆 Score: ${score}</span>
+    <span class="stat-badge stat-match">✔ Matches: ${stats.matches}</span>
+    <span class="stat-badge stat-mm">✖ Mismatches: ${stats.mismatches}</span>
+    <span class="stat-badge stat-gap">— Gaps: ${stats.gaps}</span>
+    <span class="stat-badge stat-len">Length: ${stats.length}</span>`;
+  div.appendChild(statsRow);
+
+  bar.style.display = 'block';
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  TRACEBACK ANIMATION
+// ═══════════════════════════════════════════════════════════════════════
+function startAnimation() {
+  if (!G) return;
+  clearAnimation();
+  // remove all path highlight first
+  document.querySelectorAll('.cell--on-path').forEach(el => el.classList.remove('cell--on-path'));
+
+  animStep = 0;
+  document.getElementById('btn-animate').disabled = true;
+  animateTick();
+}
+
+function animateTick() {
+  if (!G) return;
+  const path = G.path;
+  if (animStep >= path.length) {
+    document.getElementById('step-info').textContent = `Traceback complete — ${path.length} cells`;
+    document.getElementById('btn-animate').disabled = false;
+    return;
+  }
+
+  // Remove active-step from previous
+  if (animStep > 0) {
+    const prev = path[animStep - 1];
+    const prevEl = document.getElementById(`cell-${prev[0]}-${prev[1]}`);
+    if (prevEl) {
+      prevEl.classList.remove('cell--active-step');
+      prevEl.classList.add('cell--on-path');
+    }
+  }
+
+  const [i, j]  = path[animStep];
+  const cellEl  = document.getElementById(`cell-${i}-${j}`);
+  if (cellEl) cellEl.classList.add('cell--active-step');
+
+  const total   = path.length;
+  const pct     = Math.round((animStep / (total - 1)) * 100);
+  document.getElementById('step-info').textContent =
+    `Step ${animStep + 1} / ${total}  —  cell [${i}, ${j}]  (${pct}%)`;
+
+  animStep++;
+  const delay = parseInt(document.getElementById('speed').value);
+  animTimer   = setTimeout(animateTick, delay);
+}
+
+function resetAnimation() {
+  clearAnimation();
+  if (!G) return;
+  // Restore original path highlight
+  G.path.forEach(([i,j]) => {
+    const el = document.getElementById(`cell-${i}-${j}`);
+    if (el) {
+      el.classList.remove('cell--active-step');
+      el.classList.add('cell--on-path');
+    }
+  });
+  document.getElementById('step-info').textContent = '';
+  document.getElementById('btn-animate').disabled = false;
+}
+
+function clearAnimation() {
+  if (animTimer) clearTimeout(animTimer);
+  animTimer = null;
+  animStep  = 0;
+  document.querySelectorAll('.cell--active-step').forEach(el => el.classList.remove('cell--active-step'));
+  document.getElementById('step-info').textContent = '';
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  MISC UI HELPERS
+// ═══════════════════════════════════════════════════════════════════════
+function enableControls(on) {
+  document.getElementById('btn-animate').disabled    = !on;
+  document.getElementById('btn-reset-anim').disabled = !on;
+}
+
+function showError(msg) {
+  const el = document.getElementById('error-msg');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+function hideError() {
+  document.getElementById('error-msg').classList.add('hidden');
+}
+
+// Allow Enter key to trigger alignment
+document.addEventListener('DOMContentLoaded', () => {
+  ['seq1','seq2','match','mismatch','gap'].forEach(id => {
+    document.getElementById(id).addEventListener('keydown', e => {
+      if (e.key === 'Enter') runAlign();
+    });
+  });
+});
+</script>
+</body>
+</html>
